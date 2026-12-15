@@ -1,0 +1,136 @@
+diff --git a/platform/android/java/editor/build.gradle b/platform/android/java/editor/build.gradle
+index 68c251c..9db8d21 100644
+--- a/platform/android/java/editor/build.gradle
++++ b/platform/android/java/editor/build.gradle
+@@ -78,7 +78,7 @@ android {
+ 
+     defaultConfig {
+         // The 'applicationId' suffix allows to install Godot 3.x(v3) and 4.x(v4) on the same device
+-        applicationId "org.godotengine.editor.v4"
++        applicationId "org.godotengine.editor.v4.a11y"
+         versionCode generateVersionCode()
+         versionName generateVersionName()
+         minSdkVersion versions.minSdk
+diff --git a/scene/gui/control.cpp b/scene/gui/control.cpp
+index 7d6c31b..e1a82f1 100644
+--- a/scene/gui/control.cpp
++++ b/scene/gui/control.cpp
+@@ -4679,6 +4679,29 @@ void Control::_accessibility_action_blur(const Variant &p_data) {
+ 	release_focus();
+ }
+ 
++void Control::_accessibility_action_click(const Variant &p_data) {
++	_accessibility_simulate_click();
++}
++
++void Control::_accessibility_simulate_click() {
++	if (!is_inside_tree() || !is_visible_in_tree()) {
++		return;
++	}
++
++	Point2 local_pos = get_size() * 0.5f;
++
++	Ref<InputEventMouseButton> mb;
++	mb.instantiate();
++	mb->set_position(local_pos);
++	mb->set_global_position(get_global_transform_with_canvas().xform(local_pos));
++	mb->set_button_index(MouseButton::LEFT);
++	mb->set_pressed(true);
++	_call_gui_input(mb);
++
++	mb->set_pressed(false);
++	_call_gui_input(mb);
++}
++
+ void Control::_accessibility_action_show_tooltip(const Variant &p_data) {
+ 	Viewport *vp = get_viewport();
+ 	if (vp) {
+@@ -4731,6 +4754,9 @@ void Control::_notification(int p_notification) {
+ 				AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_FOCUS, callable_mp(this, &Control::_accessibility_action_foucs));
+ 				AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_BLUR, callable_mp(this, &Control::_accessibility_action_blur));
+ 			}
++			if (is_inside_tree() && is_visible_in_tree() && data.mouse_filter != MOUSE_FILTER_IGNORE) {
++				AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_CLICK, callable_mp(this, &Control::_accessibility_action_click));
++			}
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SHOW_TOOLTIP, callable_mp(this, &Control::_accessibility_action_show_tooltip));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_HIDE_TOOLTIP, callable_mp(this, &Control::_accessibility_action_hide_tooltip));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SCROLL_INTO_VIEW, callable_mp(this, &Control::_accessibility_action_scroll_into_view));
+diff --git a/scene/gui/control.h b/scene/gui/control.h
+index 4b0bc23..b55a8c3 100644
+--- a/scene/gui/control.h
++++ b/scene/gui/control.h
+@@ -722,6 +722,8 @@ public:
+ 	void force_drag(const Variant &p_data, Control *p_control);
+ 	void accessibility_drag();
+ 	void accessibility_drop();
++	void _accessibility_simulate_click();
++	void _accessibility_action_click(const Variant &p_data);
+ 	bool is_drag_successful() const;
+ 
+ 	// Focus.
+diff --git a/scene/gui/line_edit.cpp b/scene/gui/line_edit.cpp
+index 5e1507f..a0ee087 100644
+--- a/scene/gui/line_edit.cpp
++++ b/scene/gui/line_edit.cpp
+@@ -1300,6 +1300,7 @@ void LineEdit::_notification(int p_what) {
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_REPLACE_SELECTED_TEXT, callable_mp(this, &LineEdit::_accessibility_action_replace_selected));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SET_VALUE, callable_mp(this, &LineEdit::_accessibility_action_set_value));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SHOW_CONTEXT_MENU, callable_mp(this, &LineEdit::_accessibility_action_menu));
++			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_CLICK, callable_mp(static_cast<Control *>(this), &Control::_accessibility_action_click));
+ 			const String &lang = language.is_empty() ? _get_locale() : language;
+ 			AccessibilityServer::get_singleton()->update_set_language(ae, lang);
+ 
+diff --git a/scene/gui/text_edit.cpp b/scene/gui/text_edit.cpp
+index 94a4414..d1d325a 100644
+--- a/scene/gui/text_edit.cpp
++++ b/scene/gui/text_edit.cpp
+@@ -774,6 +774,7 @@ void TextEdit::_notification(int p_what) {
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_REPLACE_SELECTED_TEXT, callable_mp(this, &TextEdit::_accessibility_action_replace_selected));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SET_VALUE, callable_mp(this, &TextEdit::_accessibility_action_set_value));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SHOW_CONTEXT_MENU, callable_mp(this, &TextEdit::_accessibility_action_menu));
++			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_CLICK, callable_mp(static_cast<Control *>(this), &Control::_accessibility_action_click));
+ 
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SCROLL_DOWN, callable_mp(this, &TextEdit::_accessibility_scroll_down));
+ 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SCROLL_LEFT, callable_mp(this, &TextEdit::_accessibility_scroll_left));
+diff --git a/scene/gui/tree.cpp b/scene/gui/tree.cpp
+index 946e2e6..024b38a 100644
+--- a/scene/gui/tree.cpp
++++ b/scene/gui/tree.cpp
+@@ -4974,6 +4974,17 @@ void Tree::_accessibility_action_collapse(const Variant &p_data, TreeItem *p_ite
+ 	p_item->set_collapsed(true);
+ }
+ 
++void Tree::_accessibility_action_click(const Variant &p_data, TreeItem *p_item) {
++	ERR_FAIL_NULL(p_item);
++	if (p_item->is_root()) {
++		return;
++	}
++	if (p_item->is_selectable(0)) {
++		select_single_item(p_item, root, 0);
++	}
++	emit_signal(SNAME("item_activated"));
++}
++
+ void Tree::_accessibility_action_expand(const Variant &p_data, TreeItem *p_item) {
+ 	p_item->set_collapsed(false);
+ }
+@@ -5066,6 +5077,7 @@ void Tree::_accessibility_update_item(Point2 &r_ofs, TreeItem *p_item, int &r_ro
+ 		AccessibilityServer::get_singleton()->update_set_flag(p_item->accessibility_row_element, AccessibilityServerEnums::AccessibilityFlags::FLAG_HIDDEN, !(p_item->visible && !p_item->parent_visible_in_tree));
+ 		AccessibilityServer::get_singleton()->update_add_action(p_item->accessibility_row_element, AccessibilityServerEnums::AccessibilityAction::ACTION_COLLAPSE, callable_mp(this, &Tree::_accessibility_action_collapse).bind(p_item));
+ 		AccessibilityServer::get_singleton()->update_add_action(p_item->accessibility_row_element, AccessibilityServerEnums::AccessibilityAction::ACTION_EXPAND, callable_mp(this, &Tree::_accessibility_action_expand).bind(p_item));
++		AccessibilityServer::get_singleton()->update_add_action(p_item->accessibility_row_element, AccessibilityServerEnums::AccessibilityAction::ACTION_CLICK, callable_mp(this, &Tree::_accessibility_action_click).bind(p_item));
+ 
+ 		AccessibilityServer::get_singleton()->update_set_list_item_selected(p_item->accessibility_row_element, selected_item == p_item);
+ 		if (p_item == root && is_root_hidden()) {
+diff --git a/scene/gui/tree.h b/scene/gui/tree.h
+index 0448663..c659eb9 100644
+--- a/scene/gui/tree.h
++++ b/scene/gui/tree.h
+@@ -858,6 +858,7 @@ protected:
+ 	void _accessibility_action_set_dec(const Variant &p_data, TreeItem *p_item, int p_col);
+ 	void _accessibility_action_edit_custom(const Variant &p_data, TreeItem *p_item, int p_col);
+ 	void _accessibility_action_button_press(const Variant &p_data, TreeItem *p_item, int p_col, int p_btn);
++	void _accessibility_action_click(const Variant &p_data, TreeItem *p_item);
+ 
+ public:
+ 	PackedStringArray get_accessibility_configuration_warnings() const override;
