@@ -33,11 +33,13 @@ jobs:
           git apply -v ../godot-4.8-a11y-android-actions.patch
           git diff --stat
 
-      - name: Fix the Tree row click body and pack native libs compressed
+      - name: Adjust sources and Gradle for a clean installable release build
         run: |
           cd godot
           python3 - <<'PYX'
           import io
+
+          # 1. The tree row click: TreeItem::is_root and is_selectable are bool fields, not methods.
           p = 'scene/gui/tree.cpp'
           s = io.open(p).read()
           a = s.index('void Tree::_accessibility_action_click(const Variant &p_data, TreeItem *p_item) {')
@@ -48,12 +50,24 @@ jobs:
 
           g = 'platform/android/java/editor/build.gradle'
           s = io.open(g).read()
+
+          old_id = 'applicationId "org.godotengine.editor.v4.a11y"'
+          assert s.count(old_id) == 1
+          s = s.replace(old_id, 'applicationId "org.godot.a11y"')
+
+          suf = '                applicationIdSuffix ".release"\n'
+          assert s.count(suf) == 1
+          s = s.replace(suf, '                // applicationIdSuffix removed: plain three-segment id\n')
+
           anchor = '    packagingOptions {\n'
-          assert s.count(anchor) == 1, s.count(anchor)
+          assert s.count(anchor) == 1
           s = s.replace(anchor, anchor + '        jniLibs {\n            useLegacyPackaging = true\n        }\n')
+
           io.open(g, 'w').write(s)
-          print('native libs will be packed compressed (extractNativeLibs=true)')
+          print('gradle: package id org.godot.a11y, no suffix, compressed native libs')
           PYX
+          grep -n 'applicationId "org.godot.a11y"' platform/android/java/editor/build.gradle
+          grep -n 'useLegacyPackaging' platform/android/java/editor/build.gradle
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -82,11 +96,12 @@ jobs:
             dev_mode=yes module_text_server_fb_enabled=yes production=yes \
             -j"$(nproc)"
 
-      - name: Generate the editor APK
+      - name: Build the release APK
         run: |
           cd godot/platform/android/java
           ./gradlew generateGodotEditor --no-daemon
-          ls -l ../../../bin/android_editor_builds/
+          ./gradlew :editor:assembleAndroidRelease --no-daemon
+          find . -name '*.apk' -path '*outputs*' -exec ls -l {} +
 
       - name: Align, re-sign with all schemes, and verify
         env:
@@ -95,7 +110,8 @@ jobs:
           set -eu
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           echo "build-tools: $BT"
-          IN=$(ls godot/bin/android_editor_builds/*.apk | head -n 1)
+          IN=$(ls godot/platform/android/java/editor/build/outputs/apk/android/release/*.apk 2>/dev/null | head -n 1 || true)
+          if [ -z "$IN" ]; then IN=$(ls godot/bin/android_editor_builds/*.apk | head -n 1); fi
           echo "input apk: $IN"
           echo "$KEYSTORE_B64" | base64 -d > /tmp/ks.jks
           "$BT/zipalign" -f 4 "$IN" /tmp/aligned.apk
@@ -104,7 +120,12 @@ jobs:
             --out /tmp/signed.apk /tmp/aligned.apk
           "$BT/apksigner" verify --verbose --print-certs /tmp/signed.apk
           "$BT/zipalign" -c 4 /tmp/signed.apk
+          echo "--- badging"
           "$BT/aapt" dump badging /tmp/signed.apk | head -n 3
+          echo "--- debuggable occurrences (0 = normal release install):"
+          "$BT/aapt" dump xmltree /tmp/signed.apk AndroidManifest.xml | grep -c debuggable || true
+          echo "--- testOnly occurrences (must be 0):"
+          "$BT/aapt" dump xmltree /tmp/signed.apk AndroidManifest.xml | grep -c testOnly || true
           cp /tmp/signed.apk godot/bin/android_editor_builds/android_editor-a11y-signed.apk
           sha256sum godot/bin/android_editor_builds/android_editor-a11y-signed.apk
           stat -c '%s bytes' godot/bin/android_editor_builds/android_editor-a11y-signed.apk
@@ -121,6 +142,6 @@ jobs:
           TAG="a11y-$(date -u +%Y%m%d-%H%M)"
           gh release create "$TAG" "$APK" \
             --title "Godot 4.8 editor, TalkBack actions ($TAG)" \
-            --notes "Godot 4.8-stable Android editor, arm64, built from source with the screen-reader action patch. Package org.godotengine.editor.v4.a11y.debug, installs beside the Play Store editor. Native libraries packed compressed so the download is smaller; Android extracts them at install time. Size: $SIZE bytes. SHA-256: $SHA"
+            --notes "Godot 4.8-stable Android editor, arm64, release build, built from source with the screen-reader action patch. Package org.godot.a11y, installs beside the Play Store editor. Native libraries packed compressed so the download is smaller; Android extracts them at install time. Size: $SIZE bytes. SHA-256: $SHA"
           echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$APK")"
           echo "SHA-256: $SHA"
