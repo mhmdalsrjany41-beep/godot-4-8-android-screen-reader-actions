@@ -33,7 +33,7 @@ jobs:
           git apply -v ../godot-4.8-a11y-android-actions.patch
           git diff --stat
 
-      - name: Fix the Tree row click body (TreeItem is_root and is_selectable are fields, not methods)
+      - name: Fix the Tree row click body and pack native libs compressed
         run: |
           cd godot
           python3 - <<'PYX'
@@ -44,7 +44,15 @@ jobs:
           b = s.index('\n}\n', a) + 3
           new = 'void Tree::_accessibility_action_click(const Variant &p_data, TreeItem *p_item) {\n\tERR_FAIL_NULL(p_item);\n\tif (p_item != root) {\n\t\tselect_single_item(p_item, root, 0);\n\t}\n\temit_signal(SNAME("item_activated"));\n}\n'
           io.open(p, 'w').write(s[:a] + new + s[b:])
-          print('click body rewritten')
+          print('tree.cpp click body rewritten')
+
+          g = 'platform/android/java/editor/build.gradle'
+          s = io.open(g).read()
+          anchor = '    packagingOptions {\n'
+          assert s.count(anchor) == 1, s.count(anchor)
+          s = s.replace(anchor, anchor + '        jniLibs {\n            useLegacyPackaging = true\n        }\n')
+          io.open(g, 'w').write(s)
+          print('native libs will be packed compressed (extractNativeLibs=true)')
           PYX
 
       - name: Set up Java 17
@@ -90,9 +98,9 @@ jobs:
           IN=$(ls godot/bin/android_editor_builds/*.apk | head -n 1)
           echo "input apk: $IN"
           echo "$KEYSTORE_B64" | base64 -d > /tmp/ks.jks
-          "$BT/zipalign" -f -p 4 "$IN" /tmp/aligned.apk
+          "$BT/zipalign" -f 4 "$IN" /tmp/aligned.apk
           "$BT/apksigner" sign --ks /tmp/ks.jks --ks-pass pass:godota11y --key-pass pass:godota11y \
-            --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
             --out /tmp/signed.apk /tmp/aligned.apk
           "$BT/apksigner" verify --verbose --print-certs /tmp/signed.apk
           "$BT/zipalign" -c 4 /tmp/signed.apk
@@ -113,6 +121,6 @@ jobs:
           TAG="a11y-$(date -u +%Y%m%d-%H%M)"
           gh release create "$TAG" "$APK" \
             --title "Godot 4.8 editor, TalkBack actions ($TAG)" \
-            --notes "Godot 4.8-stable Android editor, arm64, built from source with the screen-reader action patch. Package org.godotengine.editor.v4.a11y.debug, so it installs beside the Play Store editor. Zipaligned, signed with APK Signature Scheme v2 and v3. Size: $SIZE bytes. SHA-256: $SHA"
+            --notes "Godot 4.8-stable Android editor, arm64, built from source with the screen-reader action patch. Package org.godotengine.editor.v4.a11y.debug, installs beside the Play Store editor. Native libraries packed compressed so the download is smaller; Android extracts them at install time. Size: $SIZE bytes. SHA-256: $SHA"
           echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$APK")"
           echo "SHA-256: $SHA"
