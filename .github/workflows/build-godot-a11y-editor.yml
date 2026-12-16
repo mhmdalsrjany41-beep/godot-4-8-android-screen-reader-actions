@@ -36,7 +36,7 @@ jobs:
       - name: Fix the Tree row click body (TreeItem is_root and is_selectable are fields, not methods)
         run: |
           cd godot
-          python3 - <<'PY'
+          python3 - <<'PYX'
           import io
           p = 'scene/gui/tree.cpp'
           s = io.open(p).read()
@@ -45,7 +45,7 @@ jobs:
           new = 'void Tree::_accessibility_action_click(const Variant &p_data, TreeItem *p_item) {\n\tERR_FAIL_NULL(p_item);\n\tif (p_item != root) {\n\t\tselect_single_item(p_item, root, 0);\n\t}\n\temit_signal(SNAME("item_activated"));\n}\n'
           io.open(p, 'w').write(s[:a] + new + s[b:])
           print('click body rewritten')
-          PY
+          PYX
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -80,16 +80,39 @@ jobs:
           ./gradlew generateGodotEditor --no-daemon
           ls -l ../../../bin/android_editor_builds/
 
+      - name: Align, re-sign with all schemes, and verify
+        env:
+          KEYSTORE_B64: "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"
+        run: |
+          set -eu
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "build-tools: $BT"
+          IN=$(ls godot/bin/android_editor_builds/*.apk | head -n 1)
+          echo "input apk: $IN"
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/ks.jks
+          "$BT/zipalign" -f -p 4 "$IN" /tmp/aligned.apk
+          "$BT/apksigner" sign --ks /tmp/ks.jks --ks-pass pass:godota11y --key-pass pass:godota11y \
+            --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out /tmp/signed.apk /tmp/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs /tmp/signed.apk
+          "$BT/zipalign" -c 4 /tmp/signed.apk
+          "$BT/aapt" dump badging /tmp/signed.apk | head -n 3
+          cp /tmp/signed.apk godot/bin/android_editor_builds/android_editor-a11y-signed.apk
+          sha256sum godot/bin/android_editor_builds/android_editor-a11y-signed.apk
+          stat -c '%s bytes' godot/bin/android_editor_builds/android_editor-a11y-signed.apk
+
       - name: Publish the APK as a release file
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          APK=$(ls godot/bin/android_editor_builds/*.apk | head -n 1)
-          echo "APK: $APK"
-          du -h "$APK"
+          APK=godot/bin/android_editor_builds/android_editor-a11y-signed.apk
+          ls -l "$APK"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c '%s' "$APK")
           TAG="a11y-$(date -u +%Y%m%d-%H%M)"
           gh release create "$TAG" "$APK" \
             --title "Godot 4.8 editor, TalkBack actions ($TAG)" \
-            --notes "Godot 4.8-stable Android editor, arm64, built from source with the screen-reader action patch. Installs beside the Play Store editor (package org.godotengine.editor.v4.a11y.release)."
+            --notes "Godot 4.8-stable Android editor, arm64, built from source with the screen-reader action patch. Package org.godotengine.editor.v4.a11y.debug, so it installs beside the Play Store editor. Zipaligned, signed with APK Signature Scheme v2 and v3. Size: $SIZE bytes. SHA-256: $SHA"
           echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$APK")"
+          echo "SHA-256: $SHA"
